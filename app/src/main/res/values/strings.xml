@@ -1,0 +1,4 @@
+<resources>
+    <string name="app_name">PhoneInfo</string>
+    <string name="accessibility_description">Used to read screen content for info collector.</string>
+</resources>
