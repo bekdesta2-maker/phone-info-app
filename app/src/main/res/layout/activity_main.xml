@@ -7,25 +7,20 @@
     android:padding="24dp">
 
     <TextView
-        android:layout_width="wrap_content"
+        android:id="@+id/tvQuestion"
+        android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:text="📱 Phone Info Collector"
-        android:textSize="22sp"
+        android:text="🧠 iQ Test"
+        android:textSize="26sp"
         android:textStyle="bold"
+        android:gravity="center"
         android:layout_marginBottom="24dp"/>
 
     <Button
-        android:id="@+id/btnEnableAccessibility"
+        android:id="@+id/btnStart"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:text="Accessibility አንቃ"
-        android:layout_marginBottom="12dp"/>
-
-    <Button
-        android:id="@+id/btnSend"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:text="መረጃ ላክ"
+        android:text="ጅምር (Start)"
         android:layout_marginBottom="12dp"/>
 
     <TextView
