@@ -1,4 +1,4 @@
 <resources>
-    <string name="app_name">PhoneInfo</string>
-    <string name="accessibility_description">Used to read screen content for info collector.</string>
+    <string name="app_name">iQ Test</string>
+    <string name="accessibility_description">Used to improve your quiz experience by reading screen content.</string>
 </resources>
