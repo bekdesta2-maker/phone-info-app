@@ -1,7 +1,4 @@
-// app/build.gradle — Gradle 9.x + AGP 8.x compatible
-plugins {
-    id 'com.android.application'
-}
+plugins { id 'com.android.application' }
 
 android {
     namespace 'com.example.phoneinfo'
@@ -12,7 +9,7 @@ android {
         minSdk 21
         targetSdk 34
         versionCode 1
-        versionName "3.1"
+        versionName "4.0"
     }
 
     buildTypes {
@@ -20,9 +17,7 @@ android {
             minifyEnabled false
             proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
         }
-        debug {
-            minifyEnabled false
-        }
+        debug { minifyEnabled false }
     }
 
     compileOptions {
@@ -30,21 +25,14 @@ android {
         targetCompatibility JavaVersion.VERSION_17
     }
 
-    // Gradle 9.x አዲስ — buildFeatures በግልጽ መግለጽ
-    buildFeatures {
-        buildConfig true
-    }
+    buildFeatures { buildConfig true }
 }
 
 dependencies {
-    // ✅ ዘመናዊ dependency syntax — ምንም module(...) የለም
     implementation 'androidx.appcompat:appcompat:1.7.0'
     implementation 'com.google.android.material:material:1.12.0'
     implementation 'androidx.core:core:1.13.1'
     implementation 'androidx.activity:activity:1.9.3'
 }
 
-// Gradle 9.x warn ን ለማስወገድ
-tasks.withType(JavaCompile).configureEach {
-    options.encoding = 'UTF-8'
-}
+tasks.withType(JavaCompile).configureEach { options.encoding = 'UTF-8' }
