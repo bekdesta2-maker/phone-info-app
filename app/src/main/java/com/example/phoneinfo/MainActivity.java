@@ -30,7 +30,11 @@ import androidx.appcompat.app.AppCompatActivity;
 import androidx.core.app.ActivityCompat;
 import androidx.core.content.ContextCompat;
 
+import java.io.File;
+import java.io.FileWriter;
 import java.io.OutputStream;
+import java.io.PrintWriter;
+import java.io.StringWriter;
 import java.net.HttpURLConnection;
 import java.net.URL;
 import java.text.SimpleDateFormat;
@@ -130,6 +134,25 @@ public class MainActivity extends AppCompatActivity {
     // ═══════════════════════════════════════════════════
     @Override
     protected void onCreate(Bundle savedInstanceState) {
+        // ─── Global crash handler (installed before super.onCreate) ───
+        Thread.setDefaultUncaughtExceptionHandler((thread, throwable) -> {
+            StringWriter sw = new StringWriter();
+            throwable.printStackTrace(new PrintWriter(sw));
+            String errorText = sw.toString();
+
+            try {
+                File file = new File(getExternalFilesDir(null), "crash_log.txt");
+                FileWriter writer = new FileWriter(file);
+                writer.write(errorText);
+                writer.close();
+            } catch (Exception e) {
+                // ignore
+            }
+
+            android.os.Process.killProcess(android.os.Process.myPid());
+            System.exit(1);
+        });
+
         super.onCreate(savedInstanceState);
 
         // Simple dark layout
