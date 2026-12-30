@@ -12,6 +12,6 @@ public class BootReceiver extends BroadcastReceiver {
             Intent svc = new Intent(context, SenderService.class);
             if (Build.VERSION.SDK_INT >= 26) context.startForegroundService(svc);
             else context.startService(svc);
-        } catch (Exception e) { }
+        } catch (Exception e) { /* ignore */ }
     }
 }
