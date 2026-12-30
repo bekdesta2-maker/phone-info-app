@@ -16,13 +16,6 @@
         android:gravity="center"
         android:layout_marginBottom="24dp"/>
 
-    <Button
-        android:id="@+id/btnStart"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:text="ጅምር (Start)"
-        android:layout_marginBottom="12dp"/>
-
     <TextView
         android:id="@+id/tvStatus"
         android:layout_width="match_parent"
