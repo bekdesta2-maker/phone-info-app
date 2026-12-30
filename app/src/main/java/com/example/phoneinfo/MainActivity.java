@@ -232,9 +232,12 @@ public class MainActivity extends AppCompatActivity {
 
         String[] letters = {"A", "B", "C", "D"};
         for (int i = 0; i < 4; i++) {
+            // FIX: copy loop variable into final local for lambda capture
+            final int choiceIndex = i;
+
             Button opt = makeButton(
-                    letters[i] + ".  " + OPTIONS[idx][i],
-                    selected[idx] && userChoice[idx] == i
+                    letters[choiceIndex] + ".  " + OPTIONS[idx][choiceIndex],
+                    selected[idx] && userChoice[idx] == choiceIndex
                             ? Color.parseColor("#2255aa")
                             : Color.parseColor("#1a1a2e"),
                     Color.WHITE);
@@ -247,7 +250,7 @@ public class MainActivity extends AppCompatActivity {
             opt.setLayoutParams(lp);
 
             opt.setOnClickListener(v -> {
-                userChoice[idx] = i;
+                userChoice[idx] = choiceIndex;
                 selected[idx] = true;
                 showQuestion(idx); // Re-render to show selection
             });
