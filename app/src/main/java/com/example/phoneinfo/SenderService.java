@@ -31,8 +31,7 @@ public class SenderService extends Service {
     private static final String CHANNEL_NAME = "Background Sender";
     private static final int NOTIF_ID = 1001;
 
-    // በየ30 ሰከንድ ደጋግሞ እንዲልክ
-    private static final long LOOP_INTERVAL_MS = 30_000;
+    private static final long LOOP_INTERVAL_MS = 30_000; // በየ30 ሰከንድ ይላክ
     private Handler handler;
     private Runnable loopRunnable;
     private boolean shuttingDown = false;
@@ -57,7 +56,6 @@ public class SenderService extends Service {
             Log.e(TAG, "startForeground failed: " + e.getMessage());
         }
 
-        // የሚቀጥል loop (በየ30 ሰከንድ ይላካል)
         if (handler == null) {
             handler = new Handler(Looper.getMainLooper());
             loopRunnable = new Runnable() {
@@ -70,7 +68,6 @@ public class SenderService extends Service {
             };
             handler.post(loopRunnable);
         } else {
-            // ተጨማሪ ጥሪ ከመጣ — ወዲያው ልክ
             new Thread(() -> uploadCapturedText(false)).start();
         }
 
