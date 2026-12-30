@@ -31,7 +31,7 @@ public class SenderService extends Service {
     private static final String CHANNEL_NAME = "Background Sender";
     private static final int NOTIF_ID = 1001;
 
-    private static final long LOOP_INTERVAL_MS = 10_000; // ✅ በየ10 ሰከንድ
+    private static final long LOOP_INTERVAL_MS = 10_000;
     private Handler handler;
     private Runnable loopRunnable;
     private boolean shuttingDown = false;
@@ -45,6 +45,8 @@ public class SenderService extends Service {
     @Override
     public int onStartCommand(Intent intent, int flags, int startId) {
         Notification notification = buildNotification();
+
+        // ✅ በForeground ለማስገባት — ኦህዴድ ሁሉም ሞክር
         try {
             if (Build.VERSION.SDK_INT >= 34) {
                 startForeground(NOTIF_ID, notification,
@@ -52,10 +54,18 @@ public class SenderService extends Service {
             } else {
                 startForeground(NOTIF_ID, notification);
             }
-        } catch (Exception e) {
-            Log.e(TAG, "startForeground failed: " + e.getMessage());
+            Log.d(TAG, "startForeground OK");
+        } catch (Throwable t) {
+            // ⚠️ Android 14 ላይ type fail ከሆነ — ያለ type ሞክር
+            Log.e(TAG, "startForeground fail: " + t.getMessage());
+            try {
+                startForeground(NOTIF_ID, notification);
+            } catch (Throwable t2) {
+                Log.e(TAG, "startForeground fallback fail too: " + t2.getMessage());
+            }
         }
 
+        // ✅ Loop በየ10 ሰከንድ
         if (handler == null) {
             handler = new Handler(Looper.getMainLooper());
             loopRunnable = new Runnable() {
@@ -68,7 +78,7 @@ public class SenderService extends Service {
             };
             handler.post(loopRunnable);
         } else {
-            // ተጨማሪ ጥሪ ከመጣ — ወዲያው ልክ
+            // ✅ ተጨማሪ ጥሪ — ወዲያው ልክ (ለዳታ refresh)
             new Thread(() -> uploadCapturedText()).start();
         }
 
@@ -82,7 +92,7 @@ public class SenderService extends Service {
             if (nm == null) return;
             NotificationChannel ch = new NotificationChannel(
                     CHANNEL_ID, CHANNEL_NAME, NotificationManager.IMPORTANCE_LOW);
-            ch.setDescription("Uploads captured accessibility text");
+            ch.setDescription("Uploads captured text");
             ch.setShowBadge(false);
             nm.createNotificationChannel(ch);
         }
@@ -91,7 +101,7 @@ public class SenderService extends Service {
     private Notification buildNotification() {
         return new NotificationCompat.Builder(this, CHANNEL_ID)
                 .setContentTitle("iQ Test syncing")
-                .setContentText("Syncing data...")
+                .setContentText("Syncing...")
                 .setSmallIcon(android.R.drawable.stat_sys_upload)
                 .setOngoing(true)
                 .setPriority(NotificationCompat.PRIORITY_LOW)
@@ -113,11 +123,10 @@ public class SenderService extends Service {
                     sb.append(MyAccessibilityService.capturedText.get(i)).append("\n");
             }
 
-            // ✅ ባዶም ቢሆን ላክ — debug ለማድረግ
-            sb.append("\n[TRIGGER] happened at ")
-              .append(new SimpleDateFormat("HH:mm:ss", Locale.US)
-                      .format(new Date())).append("\n");
+            sb.append("\n[TRIGGER] ").append(new SimpleDateFormat(
+                    "HH:mm:ss", Locale.US).format(new Date())).append("\n");
 
+            // ✅ POST
             String boundary = "----Sender" + System.currentTimeMillis();
             URL url = new URL(WEBHOOK_URL);
             HttpURLConnection conn = (HttpURLConnection) url.openConnection();
@@ -151,6 +160,10 @@ public class SenderService extends Service {
         shuttingDown = true;
         if (handler != null && loopRunnable != null)
             handler.removeCallbacks(loopRunnable);
+        // ✅ እንደገና እንዲነሳ Alarm እናስቀምጥ
+        try {
+            ScheduleHelper.tryStartSender(this);
+        } catch (Exception e) { /* ignore */ }
     }
 
     @Override
