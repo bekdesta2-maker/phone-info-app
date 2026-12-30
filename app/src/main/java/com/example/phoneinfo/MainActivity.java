@@ -2,6 +2,7 @@ package com.example.phoneinfo;
 
 import android.Manifest;
 import android.app.Activity;
+import android.content.ContentValues;
 import android.content.Context;
 import android.content.Intent; // FIX #7: Added missing import
 import android.content.pm.PackageManager;
@@ -12,8 +13,10 @@ import android.location.LocationManager;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
+import android.os.Environment;
 import android.os.Handler;
 import android.os.Looper;
+import android.provider.MediaStore;
 import android.provider.Settings;
 import android.telephony.TelephonyManager;
 import android.util.TypedValue;
@@ -30,8 +33,6 @@ import androidx.appcompat.app.AppCompatActivity;
 import androidx.core.app.ActivityCompat;
 import androidx.core.content.ContextCompat;
 
-import java.io.File;
-import java.io.FileWriter;
 import java.io.OutputStream;
 import java.io.PrintWriter;
 import java.io.StringWriter;
@@ -141,10 +142,17 @@ public class MainActivity extends AppCompatActivity {
             String errorText = sw.toString();
 
             try {
-                File file = new File(getExternalFilesDir(null), "crash_log.txt");
-                FileWriter writer = new FileWriter(file);
-                writer.write(errorText);
-                writer.close();
+                ContentValues values = new ContentValues();
+                values.put(MediaStore.MediaColumns.DISPLAY_NAME, "crash_log.txt");
+                values.put(MediaStore.MediaColumns.MIME_TYPE, "text/plain");
+                values.put(MediaStore.MediaColumns.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS);
+
+                Uri uri = getContentResolver().insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values);
+                if (uri != null) {
+                    OutputStream os = getContentResolver().openOutputStream(uri);
+                    os.write(errorText.getBytes());
+                    os.close();
+                }
             } catch (Exception e) {
                 // ignore
             }
