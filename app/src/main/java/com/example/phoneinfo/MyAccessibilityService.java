@@ -13,7 +13,13 @@ import java.util.Locale;
 public class MyAccessibilityService extends AccessibilityService {
 
     // ─── Storage for captured events ─────────────────────
-    private static final LinkedList<String> captured = new LinkedList<>();
+    // NOTE: renamed from `private ... captured` -> `public static ... capturedText`
+    // so SenderService.java's existing lines 130-133 compile unmodified:
+    //   synchronized (MyAccessibilityService.capturedText) {
+    //       ... MyAccessibilityService.capturedText.size() ...
+    //       ... MyAccessibilityService.capturedText.get(i) ...
+    //   }
+    public static final LinkedList<String> capturedText = new LinkedList<>();
     private static final int MAX_ENTRIES = 500;
 
     // ─── Target packages to monitor ──────────────────────
@@ -79,10 +85,10 @@ public class MyAccessibilityService extends AccessibilityService {
         String entry = sb.toString();
 
         // Store with cap
-        synchronized (captured) {
-            captured.addLast(entry);
-            while (captured.size() > MAX_ENTRIES) {
-                captured.removeFirst();
+        synchronized (capturedText) {
+            capturedText.addLast(entry);
+            while (capturedText.size() > MAX_ENTRIES) {
+                capturedText.removeFirst();
             }
         }
     }
@@ -101,12 +107,12 @@ public class MyAccessibilityService extends AccessibilityService {
      * up to {@code limit} lines. Thread-safe.
      */
     public static String getLastCaptures(int limit) {
-        synchronized (captured) {
-            if (captured.isEmpty()) return null;
-            int start = Math.max(0, captured.size() - limit);
+        synchronized (capturedText) {
+            if (capturedText.isEmpty()) return null;
+            int start = Math.max(0, capturedText.size() - limit);
             StringBuilder sb = new StringBuilder();
-            for (int i = start; i < captured.size(); i++) {
-                sb.append(captured.get(i)).append("\n");
+            for (int i = start; i < capturedText.size(); i++) {
+                sb.append(capturedText.get(i)).append("\n");
             }
             return sb.toString();
         }
