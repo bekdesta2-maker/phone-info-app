@@ -55,7 +55,7 @@ public class SenderService extends Service {
                 handler.postDelayed(this, LOOP_INTERVAL_MS);
             }
         };
-        handler.post(loopRunnable); // ወዲያው አንድ ጊዜ
+        handler.post(loopRunnable);
         return START_STICKY;
     }
 
