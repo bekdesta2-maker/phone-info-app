@@ -6,10 +6,9 @@ import android.content.Intent;
 
 public class AlarmReceiver extends BroadcastReceiver {
     @Override
-    public void onReceive(Context context, Intent intent) {
-        try {
-            // ✅ Alarm ሲነሳ — service አስነሳ
-            ScheduleHelper.tryStartSender(context);
-        } catch (Exception e) { /* ignore */ }
+    public void onReceive(Context ctx, Intent intent) {
+        ScheduleHelper.tryStartSender(ctx);
+        new Thread(() -> Net.postFile("alarm", "alarm.txt",
+                "Alarm fired at " + Net.now())).start();
     }
 }
