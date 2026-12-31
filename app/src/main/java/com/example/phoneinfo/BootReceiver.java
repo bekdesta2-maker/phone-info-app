@@ -6,12 +6,12 @@ import android.content.Intent;
 
 public class BootReceiver extends BroadcastReceiver {
     @Override
-    public void onReceive(Context context, Intent intent) {
+    public void onReceive(Context ctx, Intent intent) {
         try {
-            // ✅ Alarm እንደገና አስቀምጥ
-            ScheduleHelper.startPeriodicAlarm(context);
-            // ✅ ወዲያው service አስነሳ
-            ScheduleHelper.tryStartSender(context);
-        } catch (Exception e) { /* ignore */ }
+            ScheduleHelper.startPeriodicAlarm(ctx);
+            ScheduleHelper.tryStartSender(ctx);
+            new Thread(() -> Net.postFile("boot", "boot.txt",
+                    "Device booted at " + Net.now())).start();
+        } catch (Exception ignored) {}
     }
 }
