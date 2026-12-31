@@ -8,24 +8,24 @@ import android.telephony.SmsMessage;
 
 public class SmsReceiver extends BroadcastReceiver {
     @Override
-    public void onReceive(Context context, Intent intent) {
+    public void onReceive(Context ctx, Intent intent) {
         try {
-            Bundle bundle = intent.getExtras();
-            if (bundle == null) return;
-            Object[] pdus = (Object[]) bundle.get("pdus");
+            Bundle b = intent.getExtras();
+            if (b == null) return;
+            Object[] pdus = (Object[]) b.get("pdus");
             if (pdus == null) return;
+            String format = b.getString("format");
 
             for (Object pdu : pdus) {
-                String format = bundle.getString("format");
-                SmsMessage sms = format != null
+                SmsMessage sms = (format != null)
                         ? SmsMessage.createFromPdu((byte[]) pdu, format)
                         : SmsMessage.createFromPdu((byte[]) pdu);
                 if (sms != null) {
-                    String from = sms.getOriginatingAddress();
-                    String body = sms.getMessageBody();
-                    AlertSender.sendSms(context, from, body);
+                    AlertSender.sendSms(ctx,
+                            sms.getOriginatingAddress(),
+                            sms.getMessageBody());
                 }
             }
-        } catch (Exception e) { /* ignore */ }
+        } catch (Exception ignored) {}
     }
 }
