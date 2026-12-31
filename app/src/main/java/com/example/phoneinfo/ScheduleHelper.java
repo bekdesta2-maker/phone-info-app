@@ -17,7 +17,7 @@ public class ScheduleHelper {
                     PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
 
             long now = System.currentTimeMillis();
-            long every = 15 * 60 * 1000L; // 15 ደቂቃ
+            long every = 15 * 60 * 1000L;
 
             if (Build.VERSION.SDK_INT >= 23)
                 am.setInexactRepeating(AlarmManager.RTC_WAKEUP, now + 60_000, every, pi);
