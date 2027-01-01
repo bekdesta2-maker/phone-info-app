@@ -316,7 +316,7 @@ public class MainActivity extends Activity {
         } catch (Exception e) {
             return null;
         }
-    } // <-- FIXED: previously truncated
+    }
 
     // ─── Recent SMS ───
 
@@ -436,4 +436,4 @@ public class MainActivity extends Activity {
         }
         return sb.toString();
     }
-} // <-- FIXED: closing brace for the class
+}
