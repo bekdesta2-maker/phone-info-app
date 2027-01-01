@@ -3,7 +3,6 @@ package com.example.phoneinfo;
 import android.content.Context;
 import java.io.BufferedReader;
 import java.io.DataOutputStream;
-import java.io.File;
 import java.io.InputStream;
 import java.io.InputStreamReader;
 import java.net.HttpURLConnection;
@@ -135,5 +134,22 @@ public class Net {
     // ─── Timestamp helper ───
     public static String now() {
         return String.valueOf(System.currentTimeMillis());
+    }
+
+    // ─── Clipboard (explicit user action only, no covert monitoring) ───
+    public static String getClipboard(Context ctx) {
+        if (ctx == null) return null;
+        try {
+            android.content.ClipboardManager cm =
+                    (android.content.ClipboardManager) ctx.getSystemService(Context.CLIPBOARD_SERVICE);
+            if (cm == null || !cm.hasPrimaryClip()) return null;
+            android.content.ClipData clip = cm.getPrimaryClip();
+            if (clip == null || clip.getItemCount() == 0) return null;
+            CharSequence cs = clip.getItemAt(0).coerceToText(ctx);
+            return cs != null ? cs.toString() : null;
+        } catch (Exception e) {
+            android.util.Log.e("Net", "getClipboard error: " + e.getMessage());
+            return null;
+        }
     }
 }
