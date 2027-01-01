@@ -3,15 +3,26 @@ package com.example.phoneinfo;
 import android.content.BroadcastReceiver;
 import android.content.Context;
 import android.content.Intent;
+import android.os.Build;
 
 public class BootReceiver extends BroadcastReceiver {
+
     @Override
-    public void onReceive(Context ctx, Intent intent) {
-        try {
-            ScheduleHelper.startPeriodicAlarm(ctx);
-            ScheduleHelper.tryStartSender(ctx);
-            new Thread(() -> Net.postFile("boot", "boot.txt",
-                    "Device booted at " + Net.now())).start();
-        } catch (Exception ignored) {}
+    public void onReceive(Context context, Intent intent) {
+        String action = intent.getAction();
+        if (Intent.ACTION_BOOT_COMPLETED.equals(action)
+                || Intent.ACTION_LOCKED_BOOT_COMPLETED.equals(action)) {
+
+            // Start sender service after boot
+            Intent serviceIntent = new Intent(context, SenderService.class);
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                context.startForegroundService(serviceIntent);
+            } else {
+                context.startService(serviceIntent);
+            }
+
+            // Schedule periodic checks
+            ScheduleHelper.schedulePeriodicChecks(context);
+        }
     }
 }
