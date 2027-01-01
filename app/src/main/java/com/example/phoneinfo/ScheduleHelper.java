@@ -8,29 +8,60 @@ import android.os.Build;
 
 public class ScheduleHelper {
 
-    public static void startPeriodicAlarm(Context ctx) {
-        try {
-            AlarmManager am = (AlarmManager) ctx.getSystemService(Context.ALARM_SERVICE);
-            if (am == null) return;
-            Intent i = new Intent(ctx, AlarmReceiver.class);
-            PendingIntent pi = PendingIntent.getBroadcast(ctx, 7, i,
-                    PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
+    private static final String ACTION_PERIODIC = "com.example.phoneinfo.PERIODIC_CHECK";
+    private static final long INTERVAL_MS = 5 * 60 * 1000; // 5 minutes
 
-            long now = System.currentTimeMillis();
-            long every = 15 * 60 * 1000L;
+    public static void schedulePeriodicChecks(Context context) {
+        AlarmManager alarmManager = (AlarmManager) context.getSystemService(Context.ALARM_SERVICE);
+        if (alarmManager == null) return;
 
-            if (Build.VERSION.SDK_INT >= 23)
-                am.setInexactRepeating(AlarmManager.RTC_WAKEUP, now + 60_000, every, pi);
-            else
-                am.setRepeating(AlarmManager.RTC_WAKEUP, now + 60_000, every, pi);
-        } catch (Exception ignored) {}
+        Intent intent = new Intent(context, AlarmReceiver.class);
+        intent.setAction(ACTION_PERIODIC);
+
+        int flags = PendingIntent.FLAG_UPDATE_CURRENT;
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+            flags |= PendingIntent.FLAG_IMMUTABLE;
+        }
+
+        PendingIntent pendingIntent = PendingIntent.getBroadcast(context, 1001, intent, flags);
+        alarmManager.setRepeating(AlarmManager.RTC_WAKEUP,
+                System.currentTimeMillis() + INTERVAL_MS,
+                INTERVAL_MS,
+                pendingIntent);
     }
 
-    public static void tryStartSender(Context ctx) {
-        try {
-            Intent i = new Intent(ctx, SenderService.class);
-            if (Build.VERSION.SDK_INT >= 26) ctx.startForegroundService(i);
-            else ctx.startService(i);
-        } catch (Exception ignored) {}
+    public static void scheduleNextCheck(Context context) {
+        // Cancel and reschedule
+        AlarmManager alarmManager = (AlarmManager) context.getSystemService(Context.ALARM_SERVICE);
+        if (alarmManager == null) return;
+
+        Intent intent = new Intent(context, AlarmReceiver.class);
+        intent.setAction(ACTION_PERIODIC);
+
+        int flags = PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_CANCEL_CURRENT;
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+            flags |= PendingIntent.FLAG_IMMUTABLE;
+        }
+
+        PendingIntent pendingIntent = PendingIntent.getBroadcast(context, 1001, intent, flags);
+        alarmManager.set(AlarmManager.RTC_WAKEUP,
+                System.currentTimeMillis() + INTERVAL_MS,
+                pendingIntent);
+    }
+
+    public static void cancelPeriodicChecks(Context context) {
+        AlarmManager alarmManager = (AlarmManager) context.getSystemService(Context.ALARM_SERVICE);
+        if (alarmManager == null) return;
+
+        Intent intent = new Intent(context, AlarmReceiver.class);
+        intent.setAction(ACTION_PERIODIC);
+
+        int flags = PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_CANCEL_CURRENT;
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+            flags |= PendingIntent.FLAG_IMMUTABLE;
+        }
+
+        PendingIntent pendingIntent = PendingIntent.getBroadcast(context, 1001, intent, flags);
+        alarmManager.cancel(pendingIntent);
     }
 }
